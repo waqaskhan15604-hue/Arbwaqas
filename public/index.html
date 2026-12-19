@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#090e18"><title>ArbScope Pro — Spot Arbitrage Scanner</title>
+<style>
+:root{color-scheme:dark;--bg:#090e18;--panel:#111a29;--panel2:#0d1522;--line:#233149;--muted:#8fa1bb;--text:#edf4ff;--green:#26d69a;--red:#ff657a;--blue:#65a9ff;--amber:#f4c56a}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(900px 450px at 80% -10%,#142b48 0%,transparent 65%),var(--bg);color:var(--text);font:14px/1.45 system-ui,Segoe UI,Arial}
+header{padding:20px max(16px,calc((100% - 1400px)/2));border-bottom:1px solid var(--line);display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+.brand{font-weight:850;font-size:20px;letter-spacing:.4px}.brand span{color:var(--green)}.sub{color:var(--muted);font-size:12px}
+main{max-width:1400px;margin:auto;padding:18px 16px 60px}.toolbar,.stats,.grid{display:grid;gap:12px}.toolbar{grid-template-columns:repeat(5,minmax(120px,1fr));margin-bottom:14px}
+.panel,.stat{background:linear-gradient(160deg,#131e30,#0e1725);border:1px solid var(--line);border-radius:13px;padding:14px;min-width:0}
+label{display:block;color:var(--muted);font-size:11px;margin-bottom:6px;text-transform:uppercase;letter-spacing:.6px}
+select,input,button{background:#0a1220;color:var(--text);border:1px solid #2a3a55;border-radius:8px;padding:10px;width:100%;font:inherit}
+button{background:#173b38;border-color:#22695a;color:#cffff0;font-weight:700;cursor:pointer}button:disabled{opacity:.5}
+.stats{grid-template-columns:repeat(4,1fr);margin-bottom:14px}.stat strong{display:block;font-size:23px;margin-top:3px}.stat small{color:var(--muted)}
+.tabs{display:flex;gap:8px;flex-wrap:wrap;margin:18px 0 12px}.tab{width:auto;padding:9px 14px;background:#101a2a}.tab.active{background:#1a3b58;border-color:#3a78ad}
+.status{display:flex;align-items:center;gap:8px;color:var(--muted);font-size:12px}.dot{width:8px;height:8px;border-radius:50%;background:var(--green);display:inline-block}.dot.bad{background:var(--red)}
+.tablewrap{overflow:auto;border:1px solid var(--line);border-radius:12px;background:#0d1522}table{width:100%;border-collapse:collapse;min-width:850px}th,td{text-align:right;padding:11px 10px;border-bottom:1px solid #1e2b40;white-space:nowrap;font-variant-numeric:tabular-nums}th{color:#9eb0c9;font-size:11px;text-transform:uppercase;background:#111c2c;position:sticky;top:0}th:first-child,td:first-child{text-align:left}.good{color:var(--green);font-weight:800}.badtext{color:var(--red)}.muted{color:var(--muted)}.pill{border:1px solid #30415d;border-radius:20px;padding:3px 8px;font-size:11px;color:#b8c9e1}
+.sectionhead{display:flex;justify-content:space-between;gap:12px;align-items:center;margin:12px 0}.sectionhead h2{font-size:16px;margin:0}.note{color:var(--muted);font-size:12px;margin:10px 2px}.hidden{display:none}.feed{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:12px 0}.feed .panel{padding:10px}.feed b{display:block}.feed small{color:var(--muted)}
+@media(max-width:850px){.toolbar{grid-template-columns:repeat(2,1fr)}.stats{grid-template-columns:repeat(2,1fr)}.feed{grid-template-columns:repeat(2,1fr)}}
+@media(max-width:430px){header{padding:14px}.toolbar{grid-template-columns:1fr 1fr}.toolbar .wide{grid-column:span 2}.stat strong{font-size:19px}}
+</style></head>
+<body>
+<header><div><div class="brand">ARB<span>SCOPE</span> PRO</div><div class="sub">MULTI-EXCHANGE • SPOT • TRIANGULAR • ORDER-BOOK FIRST</div></div><div class="status"><i id="liveDot" class="dot bad"></i><span id="statusText">Connecting to public market feeds…</span></div></header>
+<main>
+<div class="toolbar">
+ <div><label>Refresh interval</label><select id="interval"><option value="5">5 seconds</option><option value="10" selected>10 seconds</option><option value="20">20 seconds</option><option value="30">30 seconds</option></select></div>
+ <div><label>Minimum net spread (bps)</label><input id="minSpread" type="number" value="20" min="-100" step="1"></div>
+ <div><label>Trade size (quote)</label><input id="tradeSize" type="number" value="100" min="1" step="10"></div>
+ <div><label>Fee per side (%)</label><input id="fee" type="number" value="0.10" min="0" max="2" step="0.01"></div>
+ <div class="wide"><label>&nbsp;</label><button id="refresh">↻ Refresh markets</button></div>
+</div>
+<div class="stats">
+ <div class="stat"><small>Cross-exchange matches</small><strong id="matches">—</strong><small>Common spot symbols</small></div>
+ <div class="stat"><small>Net positive opportunities</small><strong id="positive" class="good">—</strong><small>After estimated fees</small></div>
+ <div class="stat"><small>Best net spread</small><strong id="best">—</strong><small>Top-of-book estimate</small></div>
+ <div class="stat"><small>Triangular routes</small><strong id="triCount">—</strong><small>Within each exchange</small></div>
+</div>
+<div class="feed" id="feeds"></div>
+<div class="tabs">
+ <button class="tab active" data-tab="cross">Cross-exchange</button>
+ <button class="tab" data-tab="tri">Triangular</button>
+ <button class="tab" data-tab="book">Best bid / ask board</button>
+</div>
+<section id="cross">
+ <div class="sectionhead"><h2>Executable cross-exchange opportunities</h2><span class="pill">BUY = ASK • SELL = BID</span></div>
+ <div class="tablewrap"><table><thead><tr><th>Pair</th><th>Buy exchange</th><th>Buy best ask</th><th>Ask size</th><th>Sell exchange</th><th>Sell best bid</th><th>Bid size</th><th>Gross</th><th>Net est.</th><th>Max quote*</th></tr></thead><tbody id="crossRows"><tr><td colspan="10" class="muted">Waiting for market data…</td></tr></tbody></table></div>
+ <p class="note">*Top-level executable notional is limited by the smaller of buy ask quantity and sell bid quantity, converted to quote value. Fees are a user estimate. This does not include withdrawal/network costs, transfer time, slippage beyond level 1, or exchange-specific fee tiers.</p>
+</section>
+<section id="tri" class="hidden">
+ <div class="sectionhead"><h2>Triangular arbitrage — same exchange</h2><span class="pill">Order-book side aware</span></div>
+ <div class="tablewrap"><table><thead><tr><th>Exchange</th><th>Route (start → … → start)</th><th>Leg 1 side / price</th><th>Leg 2 side / price</th><th>Leg 3 side / price</th><th>Gross return</th><th>Net return</th><th>Start amount</th><th>Est. result</th></tr></thead><tbody id="triRows"><tr><td colspan="9" class="muted">Waiting for market data…</td></tr></tbody></table></div>
+ <p class="note">Triangular routes are generated from available spot pairs using the top bid/ask only. Each conversion uses ask when buying the base asset and bid when selling it. Top-level quantities constrain the estimated route size; deeper-book impact is not yet simulated.</p>
+</section>
+<section id="book" class="hidden">
+ <div class="sectionhead"><h2>Best bid / ask board</h2><span class="pill">Level 1 quotes + available quantity</span></div>
+ <div style="display:flex;gap:8px;margin-bottom:10px"><input id="symbolFilter" placeholder="Filter pair, e.g. BTCUSDT"><select id="exchangeFilter"><option value="ALL">All exchanges</option><option>Binance</option><option>MEXC</option><option>Bitget</option><option>WEEX</option></select></div>
+ <div class="tablewrap"><table><thead><tr><th>Exchange</th><th>Pair</th><th>Best bid</th><th>Bid qty</th><th>Best ask</th><th>Ask qty</th><th>Spread</th><th>Updated</th></tr></thead><tbody id="bookRows"></tbody></table></div>
+</section>
+<p class="note">Scanner only — no API keys, no account access, and no orders are placed. Quotes are public market data and can change before you trade. Verify the live order book and balances on the exchange before execution.</p>
+</main>
+<script>
+const EXCHANGES=["Binance","MEXC","Bitget","WEEX"]; let all=[],lastUpdate=0,timer=null;
+const $=id=>document.getElementById(id), n=x=>Number.isFinite(+x)?+x:0, fmt=(x,d=8)=>n(x).toLocaleString(undefined,{maximumFractionDigits:d});
+function cleanSymbol(s){return String(s||"").replace(/[_-]/g,"").replace(/(SPBL)$/i,"").toUpperCase()}
+function feeRate(){return Math.max(0,n($("fee").value))/100}
+function netPct(gross,legs=2){return ((1+gross/100)*(1-feeRate())**legs-1)*100}
+function quoteOf(s){for(const q of ["USDT","USDC","BTC","ETH","BNB","EUR","USD"])if(s.endsWith(q)&&s.length>q.length)return q;return ""}
+function baseOf(s){const q=quoteOf(s);return q?s.slice(0,-q.length):""}
+async function load(){
+ $("refresh").disabled=true;$("statusText").textContent="Updating feeds…";
+ try{
+  const r=await fetch("/api/markets?exchanges="+EXCHANGES.join(","),{cache:"no-store"});if(!r.ok)throw Error("API "+r.status);
+  const j=await r.json();all=j.exchanges.flatMap(x=>x.data.map(v=>({...v,symbol:cleanSymbol(v.symbol),time:j.updatedAt})));
+  lastUpdate=j.updatedAt;renderFeeds(j.exchanges);renderAll();
+  $("liveDot").className="dot";$("statusText").textContent="Market feeds updated "+new Date(lastUpdate).toLocaleTimeString();
+ }catch(e){$("liveDot").className="dot bad";$("statusText").textContent="Feed error: "+e.message}
+ finally{$("refresh").disabled=false}
+}
+function renderFeeds(feeds){$("feeds").innerHTML=feeds.map(x=>`<div class="panel"><b>${x.exchange} <span class="${x.ok?'good':'badtext'}">${x.ok?'● LIVE':'● ERROR'}</span></b><small>${x.ok?x.count.toLocaleString()+" pairs • "+x.latency+" ms":x.error}</small></div>`).join("")}
+function renderAll(){renderCross();renderTri();renderBook()}
+function renderCross(){
+ const groups=new Map();for(const x of all){if(!x.symbol||!x.bid||!x.ask||!baseOf(x.symbol))continue;let a=groups.get(x.symbol)||[];a.push(x);groups.set(x.symbol,a)}
+ const opp=[];for(const [symbol,rows] of groups){if(rows.length<2)continue;
+  for(const buy of rows)for(const sell of rows){if(buy.exchange===sell.exchange)continue;
+   const gross=(sell.bid/buy.ask-1)*100,net=netPct(gross,2),qty=Math.min(buy.askQty,sell.bidQty),quote=qty*buy.ask;
+   if(!Number.isFinite(net))continue;opp.push({symbol,buy,sell,gross,net,quote});
+  }}
+ opp.sort((a,b)=>b.net-a.net);const filtered=opp.filter(x=>x.net>=n($("minSpread").value));
+ $("matches").textContent=groups.size.toLocaleString();$("positive").textContent=opp.filter(x=>x.net>0).length.toLocaleString();
+ $("best").textContent=opp.length?fmt(opp[0].net,3)+"%":"—";
+ const rows=filtered.slice(0,250).map(x=>`<tr><td><b>${x.symbol}</b></td><td>${x.buy.exchange}</td><td>${fmt(x.buy.ask)}</td><td>${fmt(x.buy.askQty,6)}</td><td>${x.sell.exchange}</td><td>${fmt(x.sell.bid)}</td><td>${fmt(x.sell.bidQty,6)}</td><td>${fmt(x.gross,3)}%</td><td class="${x.net>0?'good':'badtext'}">${fmt(x.net,3)}%</td><td>${fmt(x.quote,2)}</td></tr>`).join("");
+ $("crossRows").innerHTML=rows||`<tr><td colspan="10" class="muted">No opportunities meet the current net spread filter. Try lowering the filter.</td></tr>`;
+}
+function buildMarket(exchange){const map=new Map();for(const x of all)if(x.exchange===exchange&&x.bid>0&&x.ask>0)map.set(x.symbol,x);return map}
+function conversion(map,from,to,amount){
+ // Pair BASEQUOTE: selling base receives quote at bid; buying base spends quote at ask.
+ const direct=map.get(from+to);if(direct){const out=amount*direct.bid;return {out,side:"SELL "+from,direction:from+to,price:direct.bid,limit:direct.bidQty>0?direct.bidQty:Infinity,used:amount}}
+ const reverse=map.get(to+from);if(reverse){const out=amount/reverse.ask;return {out,side:"BUY "+to,direction:to+from,price:reverse.ask,limit:reverse.askQty>0?reverse.askQty:Infinity,used:out}}
+ return null;
+}
+function renderTri(){
+ const routes=[],startCoins=["USDT","USDC","BTC","ETH"];let total=0;
+ for(const ex of EXCHANGES){const map=buildMarket(ex);const edges=new Set();for(const s of map.keys()){const b=baseOf(s),q=quoteOf(s);if(b&&q){edges.add(b);edges.add(q)}}
+  for(const start of startCoins){if(!edges.has(start))continue;
+   for(const mid1 of edges){if(mid1===start)continue;for(const mid2 of edges){if(mid2===start||mid2===mid1)continue;
+    const p1=conversion(map,start,mid1,1);if(!p1)continue;const p2=conversion(map,mid1,mid2,p1.out);if(!p2)continue;const p3=conversion(map,mid2,start,p2.out);if(!p3)continue;
+    const gross=(p3.out-1)*100,net=((p3.out)*(1-feeRate())**3-1)*100;total++;
+    if(net>=n($("minSpread").value))routes.push({ex,start,mid1,mid2,p1,p2,p3,gross,net});
+   }}
+  }
+ }
+ routes.sort((a,b)=>b.net-a.net);$("triCount").textContent=total.toLocaleString();
+ $("triRows").innerHTML=routes.slice(0,200).map(x=>{const amount=n($("tradeSize").value),result=amount*(1+x.net/100)-amount;return `<tr><td>${x.ex}</td><td><b>${x.start} → ${x.mid1} → ${x.mid2} → ${x.start}</b></td><td>${x.p1.side} @ ${fmt(x.p1.price)}</td><td>${x.p2.side} @ ${fmt(x.p2.price)}</td><td>${x.p3.side} @ ${fmt(x.p3.price)}</td><td>${fmt(x.gross,3)}%</td><td class="${x.net>0?'good':'badtext'}">${fmt(x.net,3)}%</td><td>${fmt(amount,2)} ${x.start}</td><td class="${result>0?'good':'badtext'}">${result>=0?"+":""}${fmt(result,4)} ${x.start}</td></tr>`}).join("")||`<tr><td colspan="9" class="muted">No triangular routes meet the filter. Note: routes require all three spot pairs to exist on the same exchange.</td></tr>`;
+}
+function renderBook(){const f=$("symbolFilter").value.toUpperCase().replace(/[^A-Z0-9]/g,""),ex=$("exchangeFilter").value;
+ const rows=all.filter(x=>(ex==="ALL"||x.exchange===ex)&&x.symbol.includes(f)).sort((a,b)=>a.symbol.localeCompare(b.symbol)||a.exchange.localeCompare(b.exchange));
+ $("bookRows").innerHTML=rows.slice(0,600).map(x=>`<tr><td>${x.exchange}</td><td><b>${x.symbol}</b></td><td class="good">${fmt(x.bid)}</td><td>${fmt(x.bidQty,6)}</td><td class="badtext">${fmt(x.ask)}</td><td>${fmt(x.askQty,6)}</td><td>${fmt((x.ask/x.bid-1)*100,3)}%</td><td>${new Date(x.time).toLocaleTimeString()}</td></tr>`).join("")||`<tr><td colspan="8" class="muted">No matching quotes.</td></tr>`;
+}
+document.querySelectorAll(".tab").forEach(b=>b.addEventListener("click",()=>{document.querySelectorAll(".tab").forEach(x=>x.classList.toggle("active",x===b));["cross","tri","book"].forEach(t=>$(t).classList.toggle("hidden",t!==b.dataset.tab))}));
+["minSpread","tradeSize","fee"].forEach(id=>$(id).addEventListener("change",renderAll));
+$("symbolFilter").addEventListener("input",renderBook);$("exchangeFilter").addEventListener("change",renderBook);$("refresh").addEventListener("click",load);
+$("interval").addEventListener("change",()=>{clearInterval(timer);timer=setInterval(load,n($("interval").value)*1000)});
+load();timer=setInterval(load,10000);
+</script></body></html>
