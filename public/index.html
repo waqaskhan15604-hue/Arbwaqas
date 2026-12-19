@@ -1,0 +1,582 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
+<meta name="theme-color" content="#090e18">
+<title>ArbScope Pro — Spot Arbitrage Scanner</title>
+<style>
+:root{color-scheme:dark;--bg:#090e18;--line:#233149;--muted:#8fa1bb;--text:#edf4ff;--green:#26d69a;--red:#ff657a}
+*{box-sizing:border-box}
+html{scroll-behavior:auto;-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--text);font:14px/1.45 system-ui,-apple-system,Segoe UI,Arial;overscroll-behavior-y:contain}
+header{padding:16px max(14px,calc((100% - 1400px)/2));border-bottom:1px solid var(--line);display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;background:#0c1421}
+.brand{font-weight:850;font-size:20px;letter-spacing:.4px}
+.brand span{color:var(--green)}
+.sub{color:var(--muted);font-size:11px}
+main{max-width:1400px;margin:auto;padding:14px 12px 50px}
+.toolbar,.stats,.feed{display:grid;gap:10px}
+.toolbar{grid-template-columns:repeat(5,minmax(0,1fr));margin-bottom:12px}
+.panel,.stat{background:linear-gradient(160deg,#131e30,#0e1725);border:1px solid var(--line);border-radius:13px;padding:12px;min-width:0}
+label{display:block;color:var(--muted);font-size:11px;margin-bottom:6px;text-transform:uppercase;letter-spacing:.5px}
+select,input,button{background:#0a1220;color:var(--text);border:1px solid #2a3a55;border-radius:8px;padding:10px;width:100%;font:inherit;min-height:42px}
+button{background:#173b38;border-color:#22695a;color:#cffff0;font-weight:700;cursor:pointer;touch-action:manipulation}
+button:disabled{opacity:.5}
+.stats{grid-template-columns:repeat(4,minmax(0,1fr));margin-bottom:12px}
+.stat strong{display:block;font-size:22px;margin:4px 0;overflow-wrap:anywhere}
+.stat small{color:var(--muted)}
+.tabs{display:flex;gap:8px;flex-wrap:wrap;margin:16px 0 12px}
+.tab{width:auto;padding:9px 13px;background:#101a2a}
+.tab.active{background:#1a3b58;border-color:#3a78ad}
+.status{display:flex;align-items:center;gap:8px;color:var(--muted);font-size:12px}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--green);display:inline-block;flex:none}
+.dot.bad{background:var(--red)}
+.tablewrap{overflow-x:auto;overflow-y:hidden;max-width:100%;-webkit-overflow-scrolling:touch;border:1px solid var(--line);border-radius:12px;background:#0d1522;contain:content}
+table{width:100%;border-collapse:collapse;min-width:850px}
+th,td{text-align:right;padding:10px 9px;border-bottom:1px solid #1e2b40;white-space:nowrap;font-variant-numeric:tabular-nums}
+th{color:#9eb0c9;font-size:11px;text-transform:uppercase;background:#111c2c;position:sticky;top:0}
+th:first-child,td:first-child{text-align:left}
+.good{color:var(--green);font-weight:800}
+.badtext{color:var(--red)}
+.muted{color:var(--muted)}
+.pill{border:1px solid #30415d;border-radius:20px;padding:3px 8px;font-size:11px;color:#b8c9e1}
+.sectionhead{display:flex;justify-content:space-between;gap:10px;align-items:center;margin:12px 0}
+.sectionhead h2{font-size:16px;margin:0}
+.note{color:var(--muted);font-size:12px;margin:10px 2px}
+.hidden{display:none!important}
+.feed{grid-template-columns:repeat(4,minmax(0,1fr));margin:10px 0}
+.feed .panel{padding:10px}
+.feed b{display:block}
+.feed small{color:var(--muted);overflow-wrap:anywhere}
+.filterbar{display:flex;gap:8px;margin-bottom:10px}
+.filterbar>*{min-width:0}
+@media(max-width:850px){
+.toolbar{grid-template-columns:repeat(2,minmax(0,1fr))}
+.stats{grid-template-columns:repeat(2,minmax(0,1fr))}
+.feed{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media(max-width:430px){
+header{padding:12px}
+.toolbar{grid-template-columns:repeat(2,minmax(0,1fr))}
+.toolbar .wide{grid-column:span 2}
+.stat strong{font-size:19px}
+.filterbar{flex-direction:column}
+.sectionhead{align-items:flex-start;flex-direction:column}
+}
+</style>
+</head>
+<body>
+<header>
+<div>
+<div class="brand">ARB<span>SCOPE</span> PRO</div>
+<div class="sub">MULTI-EXCHANGE • SPOT • TRIANGULAR • ORDER-BOOK FIRST</div>
+</div>
+<div class="status">
+<i id="liveDot" class="dot bad"></i>
+<span id="statusText">Connecting to public market feeds…</span>
+</div>
+</header>
+
+<main>
+<div class="toolbar">
+<div>
+<label>Refresh interval</label>
+<select id="interval">
+<option value="10">10 seconds</option>
+<option value="15" selected>15 seconds</option>
+<option value="30">30 seconds</option>
+<option value="60">60 seconds</option>
+</select>
+</div>
+<div>
+<label>Minimum net spread (bps)</label>
+<input id="minSpread" type="number" value="100" min="0" max="5000" step="10">
+</div>
+<div>
+<label>Trade size (quote)</label>
+<input id="tradeSize" type="number" value="100" min="1" step="10">
+</div>
+<div>
+<label>Fee per side (%)</label>
+<input id="fee" type="number" value="0.10" min="0" max="2" step="0.01">
+</div>
+<div class="wide">
+<label>&nbsp;</label>
+<button id="refresh">↻ Refresh markets</button>
+</div>
+</div>
+
+<div class="stats">
+<div class="stat">
+<small>Cross-exchange matches</small>
+<strong id="matches">—</strong>
+<small>Common spot symbols</small>
+</div>
+<div class="stat">
+<small>Net positive opportunities</small>
+<strong id="positive" class="good">—</strong>
+<small>After estimated fees</small>
+</div>
+<div class="stat">
+<small>Best net spread</small>
+<strong id="best">—</strong>
+<small>Sanity-filtered top-of-book estimate</small>
+</div>
+<div class="stat">
+<small>Triangular routes</small>
+<strong id="triCount">Not calculated</strong>
+<small>Calculated only when tab is opened</small>
+</div>
+</div>
+
+<div class="feed" id="feeds"></div>
+
+<div class="tabs">
+<button class="tab active" data-tab="cross">Cross-exchange</button>
+<button class="tab" data-tab="tri">Triangular</button>
+<button class="tab" data-tab="book">Best bid / ask board</button>
+</div>
+
+<section id="cross">
+<div class="sectionhead">
+<h2>Cross-exchange opportunities</h2>
+<span class="pill">BUY = ASK • SELL = BID</span>
+</div>
+<div class="tablewrap">
+<table>
+<thead>
+<tr>
+<th>Pair</th><th>Buy exchange</th><th>Buy best ask</th>
+<th>Ask size</th><th>Sell exchange</th><th>Sell best bid</th>
+<th>Bid size</th><th>Gross</th><th>Net est.</th><th>Max quote*</th>
+</tr>
+</thead>
+<tbody id="crossRows">
+<tr><td colspan="10" class="muted">Waiting for market data…</td></tr>
+</tbody>
+</table>
+</div>
+<p class="note">*Top-level estimate only. It excludes transfer/network costs, slippage beyond level 1, balances and exchange fee tiers. A displayed spread is not a guaranteed executable profit.</p>
+</section>
+
+<section id="tri" class="hidden">
+<div class="sectionhead">
+<h2>Triangular arbitrage — same exchange</h2>
+<span class="pill">Calculated on demand</span>
+</div>
+<div class="tablewrap">
+<table>
+<thead>
+<tr>
+<th>Exchange</th><th>Route</th><th>Leg 1</th><th>Leg 2</th>
+<th>Leg 3</th><th>Gross return</th><th>Net return</th>
+<th>Start amount</th><th>Est. result</th>
+</tr>
+</thead>
+<tbody id="triRows">
+<tr><td colspan="9" class="muted">Open this tab to calculate routes.</td></tr>
+</tbody>
+</table>
+</div>
+<p class="note">Uses level-1 bid/ask estimates only. It does not model full depth or guarantee fills.</p>
+</section>
+
+<section id="book" class="hidden">
+<div class="sectionhead">
+<h2>Best bid / ask board</h2>
+<span class="pill">Level 1 quotes</span>
+</div>
+<div class="filterbar">
+<input id="symbolFilter" placeholder="Filter pair, e.g. BTCUSDT">
+<select id="exchangeFilter">
+<option value="ALL">All exchanges</option>
+<option>Binance</option>
+<option>MEXC</option>
+<option>Bitget</option>
+<option>WEEX</option>
+</select>
+</div>
+<div class="tablewrap">
+<table>
+<thead>
+<tr>
+<th>Exchange</th><th>Pair</th><th>Best bid</th><th>Bid qty</th>
+<th>Best ask</th><th>Ask qty</th><th>Spread</th><th>Updated</th>
+</tr>
+</thead>
+<tbody id="bookRows">
+<tr><td colspan="8" class="muted">Waiting for market data…</td></tr>
+</tbody>
+</table>
+</div>
+</section>
+
+<p class="note">Scanner only — no API keys, account access, or orders. Public market data can change quickly. Verify the live order book, balances, fees, and regional availability before acting.</p>
+</main>
+
+<script>
+"use strict";
+
+const EXCHANGES=["Binance","MEXC","Bitget","WEEX"];
+const $=id=>document.getElementById(id);
+const num=x=>{
+  const v=Number(x);
+  return Number.isFinite(v)?v:0;
+};
+const fmt=(x,d=8)=>num(x).toLocaleString(undefined,{maximumFractionDigits:d});
+
+let all=[];
+let lastUpdate=0;
+let timer=null;
+let loading=false;
+let activeTab="cross";
+let triDirty=true;
+
+function cleanSymbol(s){
+  return String(s||"").replace(/[_-]/g,"").replace(/(SPBL)$/i,"").toUpperCase();
+}
+function feeRate(){
+  return Math.max(0,num($("fee").value))/100;
+}
+function netPct(gross,legs=2){
+  return ((1+gross/100)*Math.pow(1-feeRate(),legs)-1)*100;
+}
+function minNetPct(){
+  return Math.max(0,num($("minSpread").value))/100;
+}
+function quoteOf(s){
+  for(const q of ["USDT","USDC","BUSD","FDUSD","TUSD","BTC","ETH","BNB","EUR","USD"]){
+    if(s.endsWith(q)&&s.length>q.length)return q;
+  }
+  return "";
+}
+function baseOf(s){
+  const q=quoteOf(s);
+  return q?s.slice(0,-q.length):"";
+}
+
+async function load(){
+  if(loading)return;
+
+  loading=true;
+  $("refresh").disabled=true;
+  $("statusText").textContent="Updating feeds…";
+
+  try{
+    const response=await fetch(
+      "/api/markets?exchanges="+EXCHANGES.join(","),
+      {cache:"no-store"}
+    );
+
+    if(!response.ok)throw new Error("API HTTP "+response.status);
+
+    const payload=await response.json();
+    const feeds=Array.isArray(payload.exchanges)?payload.exchanges:[];
+
+    all=feeds.flatMap(feed=>
+      (Array.isArray(feed.data)?feed.data:[]).map(row=>({
+        ...row,
+        symbol:cleanSymbol(row.symbol),
+        time:payload.updatedAt||Date.now()
+      }))
+    ).filter(x=>
+      x.symbol&&x.bid>0&&x.ask>0&&x.ask>=x.bid
+    );
+
+    lastUpdate=payload.updatedAt||Date.now();
+    renderFeeds(feeds);
+    triDirty=true;
+    renderCross();
+
+    if(activeTab==="book")renderBook();
+    if(activeTab==="tri")renderTri();
+
+    $("liveDot").className=feeds.some(f=>f.ok)?"dot":"dot bad";
+    $("statusText").textContent=
+      "Updated "+new Date(lastUpdate).toLocaleTimeString()+
+      " • "+all.length.toLocaleString()+" valid quotes";
+
+  }catch(error){
+    $("liveDot").className="dot bad";
+    $("statusText").textContent="Feed error: "+error.message;
+  }finally{
+    loading=false;
+    $("refresh").disabled=false;
+  }
+}
+
+function renderFeeds(feeds){
+  $("feeds").innerHTML=feeds.map(feed=>
+    `<div class="panel">
+      <b>${feed.exchange}
+      <span class="${feed.ok?"good":"badtext"}">${feed.ok?"● LIVE":"● ERROR"}</span>
+      </b>
+      <small>${feed.ok?
+        num(feed.count).toLocaleString()+" pairs • "+num(feed.latency)+" ms":
+        String(feed.error||"Feed unavailable")}
+      </small>
+    </div>`
+  ).join("");
+}
+
+function renderCross(){
+  const groups=new Map();
+
+  for(const row of all){
+    if(!baseOf(row.symbol))continue;
+    if(!groups.has(row.symbol))groups.set(row.symbol,[]);
+    groups.get(row.symbol).push(row);
+  }
+
+  const opportunities=[];
+
+  for(const [symbol,rows] of groups){
+    if(rows.length<2)continue;
+
+    for(const buy of rows){
+      for(const sell of rows){
+        if(buy.exchange===sell.exchange||buy.ask<=0||sell.bid<=0)continue;
+
+        const gross=(sell.bid/buy.ask-1)*100;
+
+        if(!Number.isFinite(gross)||gross>20||gross< -20)continue;
+
+        const net=netPct(gross,2);
+        if(!Number.isFinite(net))continue;
+
+        const qty=Math.max(0,Math.min(buy.askQty,sell.bidQty));
+
+        opportunities.push({
+          symbol,buy,sell,gross,net,quote:qty*buy.ask
+        });
+      }
+    }
+  }
+
+  opportunities.sort((a,b)=>b.net-a.net);
+  const filtered=opportunities.filter(x=>x.net>=minNetPct());
+
+  $("matches").textContent=groups.size.toLocaleString();
+  $("positive").textContent=
+    opportunities.filter(x=>x.net>0).length.toLocaleString();
+  $("best").textContent=
+    opportunities.length?fmt(opportunities[0].net,3)+"%":"—";
+
+  $("crossRows").innerHTML=filtered.slice(0,100).map(x=>
+    `<tr>
+      <td><b>${x.symbol}</b></td>
+      <td>${x.buy.exchange}</td>
+      <td>${fmt(x.buy.ask)}</td>
+      <td>${fmt(x.buy.askQty,6)}</td>
+      <td>${x.sell.exchange}</td>
+      <td>${fmt(x.sell.bid)}</td>
+      <td>${fmt(x.sell.bidQty,6)}</td>
+      <td>${fmt(x.gross,3)}%</td>
+      <td class="${x.net>0?"good":"badtext"}">${fmt(x.net,3)}%</td>
+      <td>${fmt(x.quote,2)}</td>
+    </tr>`
+  ).join("")||
+  `<tr><td colspan="10" class="muted">
+    No opportunities meet the filter. Try a lower minimum spread.
+  </td></tr>`;
+}
+
+function buildMarket(exchange){
+  const map=new Map();
+
+  for(const row of all){
+    if(row.exchange===exchange&&row.bid>0&&row.ask>0&&
+       row.ask>=row.bid&&baseOf(row.symbol)){
+      map.set(row.symbol,row);
+    }
+  }
+  return map;
+}
+
+function convert(map,from,to,amount){
+  const direct=map.get(from+to);
+
+  if(direct){
+    return {out:amount*direct.bid,side:"SELL "+from,price:direct.bid};
+  }
+
+  const reverse=map.get(to+from);
+
+  if(reverse){
+    return {out:amount/reverse.ask,side:"BUY "+to,price:reverse.ask};
+  }
+
+  return null;
+}
+
+function renderTri(){
+  const routes=[];
+  const starts=["USDT","USDC","BTC","ETH"];
+  let checked=0;
+
+  for(const exchange of EXCHANGES){
+    const map=buildMarket(exchange);
+    const coins=new Set();
+
+    for(const symbol of map.keys()){
+      const b=baseOf(symbol);
+      const q=quoteOf(symbol);
+      if(b&&q){coins.add(b);coins.add(q);}
+    }
+
+    // Limit the route search to the 45 most common currencies.
+    const frequency=new Map();
+    for(const symbol of map.keys()){
+      const b=baseOf(symbol);
+      const q=quoteOf(symbol);
+      frequency.set(b,(frequency.get(b)||0)+1);
+      frequency.set(q,(frequency.get(q)||0)+1);
+    }
+    const coinList=[...coins]
+      .sort((a,b)=>(frequency.get(b)||0)-(frequency.get(a)||0))
+      .slice(0,45);
+
+    for(const start of starts){
+      if(!coins.has(start))continue;
+
+      for(const mid1 of coinList){
+        if(mid1===start)continue;
+
+        const leg1=convert(map,start,mid1,1);
+        if(!leg1)continue;
+
+        for(const mid2 of coinList){
+          if(mid2===start||mid2===mid1)continue;
+
+          const leg2=convert(map,mid1,mid2,leg1.out);
+          if(!leg2)continue;
+
+          const leg3=convert(map,mid2,start,leg2.out);
+          if(!leg3)continue;
+
+          checked++;
+
+          const gross=(leg3.out-1)*100;
+          if(!Number.isFinite(gross)||gross>20||gross< -20)continue;
+
+          const net=(leg3.out*Math.pow(1-feeRate(),3)-1)*100;
+
+          if(net>=minNetPct()){
+            routes.push({
+              exchange,start,mid1,mid2,
+              leg1,leg2,leg3,gross,net
+            });
+          }
+        }
+      }
+    }
+  }
+
+  routes.sort((a,b)=>b.net-a.net);
+  $("triCount").textContent=checked.toLocaleString();
+
+  const amount=Math.max(0,num($("tradeSize").value));
+
+  $("triRows").innerHTML=routes.slice(0,80).map(x=>{
+    const result=amount*x.net/100;
+
+    return `<tr>
+      <td>${x.exchange}</td>
+      <td><b>${x.start} → ${x.mid1} → ${x.mid2} → ${x.start}</b></td>
+      <td>${x.leg1.side} @ ${fmt(x.leg1.price)}</td>
+      <td>${x.leg2.side} @ ${fmt(x.leg2.price)}</td>
+      <td>${x.leg3.side} @ ${fmt(x.leg3.price)}</td>
+      <td>${fmt(x.gross,3)}%</td>
+      <td class="${x.net>0?"good":"badtext"}">${fmt(x.net,3)}%</td>
+      <td>${fmt(amount,2)} ${x.start}</td>
+      <td class="${result>0?"good":"badtext"}">
+        ${result>=0?"+":""}${fmt(result,4)} ${x.start}
+      </td>
+    </tr>`;
+  }).join("")||
+  `<tr><td colspan="9" class="muted">
+    No routes meet the filter. Routes are estimates, not executable guarantees.
+  </td></tr>`;
+
+  triDirty=false;
+}
+
+function renderBook(){
+  const filter=$("symbolFilter").value.toUpperCase().replace(/[^A-Z0-9]/g,"");
+  const exchange=$("exchangeFilter").value;
+
+  const rows=all.filter(x=>
+    (exchange==="ALL"||x.exchange===exchange)&&
+    x.symbol.includes(filter)
+  );
+
+  rows.sort((a,b)=>
+    a.symbol.localeCompare(b.symbol)||
+    a.exchange.localeCompare(b.exchange)
+  );
+
+  $("bookRows").innerHTML=rows.slice(0,100).map(x=>
+    `<tr>
+      <td>${x.exchange}</td>
+      <td><b>${x.symbol}</b></td>
+      <td class="good">${fmt(x.bid)}</td>
+      <td>${fmt(x.bidQty,6)}</td>
+      <td class="badtext">${fmt(x.ask)}</td>
+      <td>${fmt(x.askQty,6)}</td>
+      <td>${fmt((x.ask/x.bid-1)*100,3)}%</td>
+      <td>${new Date(x.time).toLocaleTimeString()}</td>
+    </tr>`
+  ).join("")||
+  `<tr><td colspan="8" class="muted">No matching quotes.</td></tr>`;
+}
+
+function selectTab(tab){
+  activeTab=tab;
+
+  document.querySelectorAll(".tab").forEach(button=>
+    button.classList.toggle("active",button.dataset.tab===tab)
+  );
+
+  ["cross","tri","book"].forEach(id=>
+    $(id).classList.toggle("hidden",id!==tab)
+  );
+
+  if(tab==="cross")renderCross();
+  if(tab==="tri"&&triDirty)renderTri();
+  if(tab==="book")renderBook();
+}
+
+document.querySelectorAll(".tab").forEach(button=>
+  button.addEventListener("click",()=>selectTab(button.dataset.tab))
+);
+
+["minSpread","fee"].forEach(id=>
+  $(id).addEventListener("change",()=>{
+    renderCross();
+    triDirty=true;
+    if(activeTab==="tri")renderTri();
+  })
+);
+
+$("tradeSize").addEventListener("change",()=>{
+  triDirty=true;
+  if(activeTab==="tri")renderTri();
+});
+
+$("symbolFilter").addEventListener("input",renderBook);
+$("exchangeFilter").addEventListener("change",renderBook);
+$("refresh").addEventListener("click",load);
+
+$("interval").addEventListener("change",()=>{
+  if(timer)clearInterval(timer);
+  timer=setInterval(
+    load,
+    Math.max(10,num($("interval").value))*1000
+  );
+});
+
+load();
+timer=setInterval(load,15000);
+</script>
+</body>
+</html>
